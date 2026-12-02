@@ -1,13 +1,14 @@
 """Stage-3 profiling runner for S06/S07/S11 performance baselining.
 
 Outputs:
-  - artifacts/perf_baseline.json
-  - docs/perf_baseline.md
+  - artifacts/perf_latest.json (default)
+  - Markdown summary when requested with --output-md
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -26,12 +27,10 @@ from config import ModelingMode
 from core.pipeline.coordinator import run_raster_pipeline
 
 ARTIFACTS_DIR = ROOT / "artifacts"
-BASELINE_JSON = ARTIFACTS_DIR / "perf_baseline.json"
 LATEST_JSON = ARTIFACTS_DIR / "perf_latest.json"
-BASELINE_MD = ROOT / "docs" / "perf_baseline.md"
 
 DEFAULT_LUT = ROOT / "tests/fixtures/lut_regression" / "Custom" / "lumina_lut.json"
-DEFAULT_IMAGE = ROOT / "TCT.jpg"
+DEFAULT_IMAGE = ROOT / "test_images" / "sample_logo.png"
 
 WARN_THRESHOLD_PCT = 15
 FAIL_THRESHOLD_PCT = 30
@@ -186,9 +185,9 @@ def _run_once(spec: DatasetSpec, lut_path: Path) -> dict[str, Any]:
 def _dataset_specs() -> list[DatasetSpec]:
     image = _require_file(DEFAULT_IMAGE)
     return [
-        DatasetSpec(name="small", image_path=image, target_width_mm=60.0),
-        DatasetSpec(name="medium", image_path=image, target_width_mm=120.0),
-        DatasetSpec(name="large", image_path=image, target_width_mm=225.0),
+        DatasetSpec(name="small", image_path=image, target_width_mm=30.0),
+        DatasetSpec(name="medium", image_path=image, target_width_mm=60.0),
+        DatasetSpec(name="large", image_path=image, target_width_mm=90.0),
     ]
 
 
@@ -329,14 +328,13 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-json",
         type=Path,
-        default=BASELINE_JSON,
-        help="Output JSON path (default: artifacts/perf_baseline.json).",
+        default=LATEST_JSON,
+        help="Output JSON path (default: artifacts/perf_latest.json).",
     )
     parser.add_argument(
         "--output-md",
         type=Path,
-        default=BASELINE_MD,
-        help="Output markdown path (default: docs/perf_baseline.md).",
+        help="Optional Markdown report path.",
     )
     parser.add_argument(
         "--skip-markdown",
@@ -349,7 +347,7 @@ def _parse_args() -> argparse.Namespace:
         help="Also write artifacts/perf_latest.json for regression checks.",
     )
     # Custom-image trio: --image / --lut / --width-mm. Backward-compatible —
-    # when all three are absent the script uses the existing TCT.jpg dataset.
+    # when all three are absent the script uses the bundled logo dataset.
     # Mixing one or two but not all three is rejected (exit 2) so the user
     # cannot accidentally measure with a default LUT against a custom image.
     parser.add_argument(
@@ -391,7 +389,7 @@ def main() -> int:
     if args.image is not None:
         # Custom dataset path — used by the GLB v2 spec to measure
         # Reference_Image baselines without disturbing the default
-        # TCT.jpg regression coverage.
+        # bundled default workload.
         lut_path = _require_file(args.lut)
         specs = [
             DatasetSpec(
@@ -419,6 +417,7 @@ def main() -> int:
         "datasets": [],
     }
 
+    lut_sha256 = hashlib.sha256(lut_path.read_bytes()).hexdigest()
     for spec in specs:
         print(f"\n[profile] dataset={spec.name}, width_mm={spec.target_width_mm}")
         runs: list[dict[str, Any]] = []
@@ -439,6 +438,8 @@ def main() -> int:
                 "name": spec.name,
                 "image_path": str(spec.image_path),
                 "target_width_mm": spec.target_width_mm,
+                "image_sha256": hashlib.sha256(spec.image_path.read_bytes()).hexdigest(),
+                "lut_sha256": lut_sha256,
                 "runs": runs,
                 "cold_start": metrics["cold_start"],
                 "warm_runs": metrics["warm_runs"],
@@ -450,13 +451,14 @@ def main() -> int:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     args.output_json.parent.mkdir(parents=True, exist_ok=True)
     args.output_json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    if not args.skip_markdown:
+    if args.output_md is not None and not args.skip_markdown:
+        args.output_md.parent.mkdir(parents=True, exist_ok=True)
         _write_markdown(payload, args.output_md)
     if args.also_write_latest:
         LATEST_JSON.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     print(f"\n[profile] output json: {args.output_json}")
-    if not args.skip_markdown:
+    if args.output_md is not None and not args.skip_markdown:
         print(f"[profile] output markdown: {args.output_md}")
     if args.also_write_latest:
         print(f"[profile] latest json: {LATEST_JSON}")

@@ -40,4 +40,4 @@
 - This baseline is local-machine authoritative for now (P2 stage-3 v3).
 - Cold-start (run1) is recorded separately; default regression checks use warm median.
 - This round is diagnosis-first; hotspot ranking is expected to guide the next focused optimization.
-- Re-run with `python scripts/profile_stage3.py` after substantial pipeline changes.
+- This is an archived `TCT.jpg` result, not a reference for the current bundled workload. See [Performance checks](test_operations.md#performance-checks) to capture a comparable reference.

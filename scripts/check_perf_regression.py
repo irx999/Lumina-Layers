@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -61,21 +62,31 @@ def _regress_pct(current: float, baseline: float) -> float:
     return ((current - baseline) / baseline) * 100.0
 
 
-def _metric_value(ds: dict, metric: str, use_cold_start: bool) -> float:
+def _metric_value(ds: dict, metric: str, use_cold_start: bool) -> float | None:
     if use_cold_start:
         cold = ds.get("cold_start", {})
-        if metric in cold:
-            return float(cold[metric])
+        return _valid_metric(cold.get(metric))
     summary = ds.get("summary", {})
     metric_obj = summary.get(metric, {})
-    if "warm_median" in metric_obj and not use_cold_start:
-        return float(metric_obj["warm_median"])
-    if "median" in metric_obj:
-        return float(metric_obj["median"])
+    if "warm_median" in metric_obj:
+        return _valid_metric(metric_obj["warm_median"])
     warm_summary = ds.get("warm_summary", {}).get(metric, {})
-    if "median" in warm_summary and not use_cold_start:
-        return float(warm_summary["median"])
-    return 0.0
+    return _valid_metric(warm_summary.get("median"))
+
+
+def _valid_metric(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return float(value)
+
+
+def _same_workload(baseline: dict, current: dict) -> bool:
+    return all(
+        baseline.get(key) is not None and baseline.get(key) == current.get(key)
+        for key in ("image_sha256", "lut_sha256", "target_width_mm")
+    )
 
 
 def _compare(baseline: dict, current: dict, use_cold_start: bool) -> tuple[int, list[str]]:
@@ -87,6 +98,9 @@ def _compare(baseline: dict, current: dict, use_cold_start: bool) -> tuple[int, 
     status = 0
     lines: list[str] = []
 
+    if not base_ds:
+        return 2, ["[FAIL] Baseline contains no datasets."]
+
     for ds_name in sorted(base_ds.keys()):
         if ds_name not in curr_ds:
             status = 2
@@ -94,9 +108,22 @@ def _compare(baseline: dict, current: dict, use_cold_start: bool) -> tuple[int, 
             continue
         b_ds = base_ds[ds_name]
         c_ds = curr_ds[ds_name]
+        if not _same_workload(b_ds, c_ds):
+            status = 2
+            lines.append(
+                f"[FAIL] {ds_name}: workload differs or is unverified; "
+                "capture a baseline with the same image, LUT and target width."
+            )
+            continue
+        mode = "cold" if use_cold_start else "warm"
         for metric in KEY_METRICS:
             b_val = _metric_value(b_ds, metric, use_cold_start)
             c_val = _metric_value(c_ds, metric, use_cold_start)
+            if b_val is None or c_val is None:
+                status = 2
+                side = "baseline" if b_val is None else "current"
+                lines.append(f"[FAIL] {ds_name}.{metric}: missing or invalid {side} {mode} measurement")
+                continue
             pct = _regress_pct(c_val, b_val)
             if pct > fail_pct:
                 status = 2
@@ -120,7 +147,7 @@ def _top_hotspots(ds: dict, use_cold_start: bool) -> list[tuple[str, float]]:
     pairs: list[tuple[str, float]] = []
     for key in HOTSPOT_COMPONENTS:
         value = _metric_value(ds, key, use_cold_start)
-        if value > 0:
+        if value is not None and value > 0:
             pairs.append((key, value))
     pairs.sort(key=lambda item: item[1], reverse=True)
     return pairs[:3]
@@ -134,10 +161,12 @@ def _print_total_regression_diagnostics(baseline: dict, current: dict, use_cold_
     mode = "cold" if use_cold_start else "warm"
 
     for ds_name in sorted(base_ds.keys()):
-        if ds_name not in curr_ds:
+        if ds_name not in curr_ds or not _same_workload(base_ds[ds_name], curr_ds[ds_name]):
             continue
         b_total = _metric_value(base_ds[ds_name], "total_s", use_cold_start)
         c_total = _metric_value(curr_ds[ds_name], "total_s", use_cold_start)
+        if b_total is None or c_total is None:
+            continue
         pct = _regress_pct(c_total, b_total)
         if pct <= warn_pct:
             continue
@@ -151,12 +180,16 @@ def _print_total_regression_diagnostics(baseline: dict, current: dict, use_cold_
             print("  baseline top segments: " + ", ".join(f"{k}={v:.3f}s" for k, v in baseline_top))
         c_s07 = _metric_value(curr_ds[ds_name], "mesh_compute_s", use_cold_start)
         c_s11 = _metric_value(curr_ds[ds_name], "s11_mesh_loop_s", use_cold_start)
-        likely = "S07-side compute" if c_s07 >= c_s11 else "S11-side mesh loop"
-        print(f"  likely dominant side: {likely}")
+        if c_s07 is not None and c_s11 is not None:
+            likely = "S07-side compute" if c_s07 >= c_s11 else "S11-side mesh loop"
+            print(f"  likely dominant side: {likely}")
 
 
 def main() -> int:
     args = _parse_args()
+    if args.regenerate_current and args.baseline.resolve() == args.current.resolve():
+        print("[FAIL] Baseline and current output paths must differ when regenerating.")
+        return 2
     if args.regenerate_current:
         cmd = [
             sys.executable,
@@ -174,9 +207,9 @@ def main() -> int:
     try:
         baseline = _load_json(args.baseline)
         current = _load_json(args.current)
-    except FileNotFoundError as exc:
+    except (OSError, json.JSONDecodeError) as exc:
         print(f"[FAIL] {exc}")
-        print("Action: run `python scripts/profile_stage3.py --also-write-latest` first.")
+        print("Action: run `python scripts/profile_stage3.py` first.")
         return 2
 
     status, lines = _compare(baseline, current, args.use_cold_start)
