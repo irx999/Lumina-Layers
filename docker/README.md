@@ -7,18 +7,25 @@
 ### 构建和启动
 
 ```sh
-git clone https://github.com/lumina-layer-studio/Lumina-Layers.git
-cd Lumina-Layers
+git clone --branch irx999/fix/docker-workshop --single-branch https://github.com/irx999/Lumina-Layers.git
+cd Lumina-Layers/docker
 docker compose config -q
 docker compose up -d --build
 docker compose ps
 ```
 
-默认访问地址为 [http://127.0.0.1:8000](http://127.0.0.1:8000)。如果宿主机的 8000 端口已被占用，在仓库根目录的本地 `.env` 中设置 `LUMINA_PORT=8001`（或其他空闲端口），再运行上述 Compose 命令。访问地址随宿主端口变化。容器内部端口始终为 8000。
+默认访问地址为 [http://127.0.0.1:8000](http://127.0.0.1:8000)。如果宿主机的 8000 端口已被占用，在 `docker/.env` 中设置 `LUMINA_PORT=8001`（或其他空闲端口），再运行上述 Compose 命令。访问地址随宿主端口变化。容器内部端口始终为 8000。
 
 默认绑定宿主机回环地址 `127.0.0.1`。宿主机上的反向代理可以连接该地址。仅在需要从受信任的内网直接访问时，才将 `LUMINA_BIND_IP` 设为宿主机的内网 IP。后端没有面向公网部署的用户认证，请避免直接暴露服务。
 
 通过局域网访问时，在「LUT 管理 → 云端 LUT 库」下载所需的 LUT，再在「图像转换」中选择「经典 LUT」进行预览和下载 3MF。耗材档案选择、本地设置和桌面切片器功能仍受本机访问规则限制。
+
+### 从旧版 Compose 迁移
+
+Compose 默认项目名是 `lumina-layers`。升级已有部署时，先用 `docker compose ls`
+核对之前的项目名，并把原项目的端口等配置带到 `docker/.env`。
+若旧项目名不同，在本目录的 `.env` 写入 `COMPOSE_PROJECT_NAME=旧项目名`，
+再重建。这样继续用同一对数据卷。不要执行 `down -v`。
 
 ### 验证部署
 
@@ -32,7 +39,7 @@ docker compose ps
 
 前端由 Node 22 和仓库固定版本的 pnpm 构建。FastAPI 在同一端口提供前端和 API。后端基于 Python 3.14，通过 uv 读取 `pyproject.toml` 安装运行依赖。仓库未提交 `uv.lock`，重新解析时未锁定的依赖可能更新。
 
-更新源码后运行 `docker compose up -d --build`。如需同时拉取新的基础镜像，先运行 `docker compose build --pull`。桌面切片器启动、本地设置和创意工坊的部分功能仍受上游运行环境限制。
+更新源码后运行 `docker compose up -d --build`。如需同时拉取新的基础镜像，先运行 `docker compose build --pull`。桌面切片器启动和本地设置仍要求相应运行环境；社区工坊请用下方私有模式。
 
 `lumina-data` 保存服务端设置、耗材、自定义 LUT 和缓存，`lumina-output` 保存输出目录。普通 `docker compose down` 会停止服务并保留卷。`docker compose down -v` 会删除数据卷。请及时下载成品，旧下载链接可能在重启后失效。使用 NAS 绑定目录时，确保 UID/GID 10001 可写并备份数据。
 
@@ -41,14 +48,14 @@ docker compose ps
 ### Build and start
 
 ```sh
-git clone https://github.com/lumina-layer-studio/Lumina-Layers.git
-cd Lumina-Layers
+git clone --branch irx999/fix/docker-workshop --single-branch https://github.com/irx999/Lumina-Layers.git
+cd Lumina-Layers/docker
 docker compose config -q
 docker compose up -d --build
 docker compose ps
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) on the host. If port 8000 is in use, set `LUMINA_PORT=8001` (or another free port) in a local `.env` file at the repository root and run the Compose commands again. Use that host port in the browser. The container always listens on port 8000.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) on the host. If port 8000 is in use, set `LUMINA_PORT=8001` (or another free port) in `docker/.env` and run the Compose commands again. Use that host port in the browser. The container always listens on port 8000.
 
 The service binds to the host loopback address `127.0.0.1` by default. A reverse proxy on the host can connect to it. Set `LUMINA_BIND_IP` to the host's private IP only when it needs to accept direct connections from a trusted LAN. The backend has no user authentication for public deployments. Keep it off the public internet.
 
@@ -66,6 +73,11 @@ When connecting from the LAN, download a LUT from the cloud LUT library, then se
 
 Node 22 and the repository-pinned pnpm version build the frontend. FastAPI serves the frontend and API on the same port. The backend runs on Python 3.14. uv installs runtime dependencies from `pyproject.toml`. The repository does not track `uv.lock`, so unlocked dependencies can change when resolved again.
 
-After updating the source, run `docker compose up -d --build`. To refresh the base images as well, run `docker compose build --pull` first. Launching a desktop slicer and some local settings and Workshop features still depend on the upstream runtime environment.
+After updating the source, run `docker compose up -d --build`. To refresh the base images as well, run `docker compose build --pull` first. Desktop slicer launch and local settings still depend on the relevant runtime. Use the private mode below for community Workshop modules.
 
 `lumina-data` stores server settings, materials, custom LUTs, and caches. `lumina-output` stores the output directory. `docker compose down` stops the service and preserves both volumes. `docker compose down -v` deletes the volumes. Download finished files while their links are active, since links can expire after a restart. If you use NAS bind mounts, give UID/GID 10001 write access and back up the data.
+
+### 私有创意工坊 / Private Workshop
+
+社区模块的 Docker 运行方式与限制见 [私有创意工坊](workshop.md)。
+See the [private Workshop guide](workshop.md) for opt-in browser support.

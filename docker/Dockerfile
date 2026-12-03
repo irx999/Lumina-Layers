@@ -24,7 +24,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     LUMINA_CLOUD_LUT_DIR=/data/lut/Cloud \
     LUMINA_RUNTIME_CACHE_DIR=/data/cache \
     NUMBA_CACHE_DIR=/data/cache/numba \
-    LUMINA_LOG_DIR=/data/logs
+    LUMINA_LOG_DIR=/data/logs \
+    LUMINA_WORKSHOP_DATA_DIR=/data/workshop \
+    LUMINA_WORKSHOP_UV=/usr/local/bin/uv
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgl1 libglib2.0-0t64 libgomp1 \
@@ -44,4 +46,4 @@ COPY --from=web /build/frontend/dist/ ./frontend/dist/
 ENV PYTHONPATH=/app
 USER lumina
 EXPOSE 8000
-CMD ["/app/.venv/bin/python", "api_server.py"]
+CMD ["/app/.venv/bin/python", "docker/run.py"]

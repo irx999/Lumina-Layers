@@ -357,6 +357,7 @@ describe("WorkshopFrame", () => {
     ["official GitHub", "github", true, "browser", false],
     ["official local", "local", true, "browser", false],
     ["desktop community", "registry", false, "desktop-secure", true],
+    ["private browser community", "registry", false, "private-browser", true],
     ["fixture", "fixture", false, "browser", true],
     [
       "unsafe local",
@@ -1188,6 +1189,31 @@ describe("WorkshopFrame", () => {
       "sandbox",
       "allow-scripts",
     );
+  });
+
+  it("opens a community package in an opaque iframe on the private host", async () => {
+    const runtimeUrl = "/api/workshop/v1/modules/fixture.hello/1.0.0/runtime";
+    const loadBrowserRuntime = vi.fn().mockResolvedValue(
+      "<html><head></head><body><script>globalThis.fixture=true</script></body></html>",
+    );
+    render(
+      <WorkshopFrame
+        module={installedFixture({
+          source: "registry",
+          official: false,
+          runtimeUrl,
+          browserRuntimeHtml: null,
+        })}
+        runtimeMode="private-browser"
+        loadBrowserRuntime={loadBrowserRuntime}
+      />,
+    );
+
+    const iframe = await screen.findByTitle("Fixture Hello");
+    expect(loadBrowserRuntime).toHaveBeenCalledWith(runtimeUrl);
+    expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
+    expect(iframe.getAttribute("srcdoc")).toContain(WORKSHOP_RUNTIME_CSP);
+    expect(iframe).not.toHaveAttribute("src");
   });
 
   it("uses the custom scheme for community packages in secure desktop mode", () => {

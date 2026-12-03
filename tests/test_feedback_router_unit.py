@@ -1268,9 +1268,11 @@ def test_submit_bug_report_preserves_material_source_context(
     assert ticket_json["server"]["schema_version"] == 3
 
 
+@pytest.mark.parametrize("runtime_mode", ["desktop-secure", "private-browser"])
 def test_submit_bug_report_preserves_complete_workshop_context(
     client: TestClient,
     feedback_root: Path,
+    runtime_mode: str,
 ) -> None:
     payload = _payload()
     payload["context"]["active_tab"] = "workshop"
@@ -1279,7 +1281,7 @@ def test_submit_bug_report_preserves_complete_workshop_context(
         "module_version": "1.0.0",
         "install_source": "seed",
         "audit_status": "official",
-        "runtime_mode": "desktop-secure",
+        "runtime_mode": runtime_mode,
         "error_code": None,
         "project_schema_version": "bead-project/v1",
         "input_mode": "numbered-grid",

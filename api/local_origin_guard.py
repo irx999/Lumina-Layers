@@ -86,3 +86,14 @@ def require_local_app_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail=LOCAL_APP_ONLY_DETAIL)
     if referer is not None and not _is_local_browser_url(referer):
         raise HTTPException(status_code=403, detail=LOCAL_APP_ONLY_DETAIL)
+
+
+def is_private_workshop_request(request: Request) -> bool:
+    """Only the private deployment middleware sets this trusted ASGI state."""
+    return getattr(request.state, "private_workshop_authenticated", False) is True
+
+
+def require_workshop_backend_access(request: Request) -> None:
+    """Accept authenticated private deployments; otherwise use the local guard."""
+    if not is_private_workshop_request(request):
+        require_local_app_origin(request)

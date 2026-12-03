@@ -110,6 +110,7 @@ class BugReportWorkshopContext(BaseModel):
     runtime_mode: Literal[
         "desktop-secure",
         "browser-restricted",
+        "private-browser",
         "unsafe-development",
         "unknown",
     ] = "unknown"

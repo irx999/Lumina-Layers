@@ -31,3 +31,6 @@ tests/fixtures/*
 !tests/fixtures/magnet_layer_contract.json
 !tests/fixtures/project_payload_conformance.json
 test_images
+
+docker/.compose-secrets/
+.scratch/

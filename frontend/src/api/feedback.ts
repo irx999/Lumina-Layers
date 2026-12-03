@@ -39,6 +39,7 @@ export interface WorkshopBugReportContext {
   runtime_mode:
     | "desktop-secure"
     | "browser-restricted"
+    | "private-browser"
     | "unsafe-development";
   error_code: string | null;
 }

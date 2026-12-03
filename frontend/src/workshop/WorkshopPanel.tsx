@@ -81,6 +81,7 @@ import {
 } from "./runtime/handlers";
 import {
   type WorkshopAuditStatus,
+  type WorkshopManagerRuntimeMode,
   useWorkshopStore,
 } from "./store";
 
@@ -262,13 +263,10 @@ function moduleAuditStatus(
 }
 
 function frameRuntimeMode(
-  value:
-    | "desktop-secure"
-    | "browser-restricted"
-    | "unsafe-development",
+  value: WorkshopManagerRuntimeMode,
 ): WorkshopRuntimeMode {
-  if (value === "desktop-secure") {
-    return "desktop-secure";
+  if (value === "desktop-secure" || value === "private-browser") {
+    return value;
   }
   return value === "unsafe-development"
     ? "browser-unsafe-development"
@@ -277,10 +275,7 @@ function frameRuntimeMode(
 
 function canOpenModule(
   module: InstalledWorkshopModule,
-  runtimeMode:
-    | "desktop-secure"
-    | "browser-restricted"
-    | "unsafe-development",
+  runtimeMode: WorkshopManagerRuntimeMode,
   catalogModule?: WorkshopCatalogModule,
   version?: string | null,
 ): boolean {
@@ -340,10 +335,7 @@ interface InstalledCardProps {
   module: InstalledWorkshopModule;
   catalogModule: WorkshopCatalogModule | undefined;
   retained: boolean;
-  runtimeMode:
-    | "desktop-secure"
-    | "browser-restricted"
-    | "unsafe-development";
+  runtimeMode: WorkshopManagerRuntimeMode;
   busy: boolean;
   backendApi: WorkshopBackendApi;
   backendRefreshKey: number;
@@ -584,10 +576,7 @@ export interface WorkshopPanelProps {
   api?: WorkshopManagerApi;
   backendApi?: WorkshopBackendApi;
   projectStorage?: ManagedWorkshopProjectStorage;
-  runtimeMode?:
-    | "desktop-secure"
-    | "browser-restricted"
-    | "unsafe-development";
+  runtimeMode?: WorkshopManagerRuntimeMode;
   FrameComponent?: ComponentType<WorkshopFrameProps>;
 }
 
@@ -875,11 +864,19 @@ export function WorkshopPanel({
         };
       }
     ).electronAPI;
+    let cancelled = false;
     if (electronApi?.getWorkshopRuntimeMode === undefined) {
       setRuntimeMode("browser-restricted");
-      return;
+      void fetch("/api/workshop/v1/runtime-policy", { credentials: "same-origin" })
+        .then(async (response) => response.ok ? await response.json() : null)
+        .then((policy) => {
+          if (!cancelled && policy?.private_browser === true) {
+            setRuntimeMode("private-browser");
+          }
+        })
+        .catch(() => { /* Fall back to the restricted browser runtime. */ });
+      return () => { cancelled = true; };
     }
-    let cancelled = false;
     void electronApi
       .getWorkshopRuntimeMode()
       .then((result) => {

@@ -15,7 +15,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import ValidationError
@@ -51,6 +51,7 @@ from api.workshop_runtime_service import (
     existing_workshop_backend_runtime,
     get_workshop_backend_runtime,
 )
+from api.local_origin_guard import is_private_workshop_request
 from api.workshop_seed import restore_official_workshop_seed
 from config import get_asset_path, get_workshop_data_dir
 from core.workshop import (
@@ -1493,8 +1494,14 @@ def _inject_runtime_csp(html: str) -> str:
     return f"{html[:head.end()]}{meta}{html[head.end():]}"
 
 
+@router.get("/runtime-policy")
+def workshop_runtime_policy(request: Request) -> dict[str, bool]:
+    return {"private_browser": is_private_workshop_request(request)}
+
+
 @router.get("/modules/{module_id}/{version}/runtime")
 def workshop_module_runtime(
+    request: Request,
     module_id: str,
     version: str,
     desktop_token: Annotated[
@@ -1513,12 +1520,14 @@ def workshop_module_runtime(
         module_id,
         version,
     )
-    _verify_runtime_token(
-        state,
-        desktop_token,
-        module_id=module_id,
-        version=version,
-    )
+    private_browser = is_private_workshop_request(request)
+    if not private_browser:
+        _verify_runtime_token(
+            state,
+            desktop_token,
+            module_id=module_id,
+            version=version,
+        )
     _verify_registry_runtime_status(
         state,
         module_id=module_id,
@@ -1542,7 +1551,10 @@ def workshop_module_runtime(
     return Response(
         content=_inject_runtime_csp(html),
         media_type="text/html",
-        headers=_RUNTIME_HEADERS,
+        headers=(
+            {**_RUNTIME_HEADERS, "Content-Security-Policy": _RUNTIME_CSP + "; sandbox allow-scripts"}
+            if private_browser else _RUNTIME_HEADERS
+        ),
     )
 
 

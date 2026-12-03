@@ -1,0 +1,12 @@
+# Optional private, single-operator Workshop profile. Do not publish this service.
+services:
+  lumina:
+    environment:
+      LUMINA_PRIVATE_WORKSHOP_ORIGIN: "${LUMINA_PRIVATE_WORKSHOP_ORIGIN:-http://127.0.0.1:${LUMINA_PORT:-8000}}"
+      LUMINA_PRIVATE_WORKSHOP_PASSWORD_FILE: /run/secrets/lumina_workshop_password
+    secrets:
+      - lumina_workshop_password
+
+secrets:
+  lumina_workshop_password:
+    file: ./.compose-secrets/workshop-password

@@ -9397,6 +9397,10 @@ export const translations: Record<string, Record<"zh" | "en", string>> = {
     zh: "桌面安全模式：社区模块在独立沙箱中运行，无法访问网络或本机文件路径。",
     en: "Desktop secure mode: community modules run in an isolated sandbox without network or filesystem-path access.",
   },
+  "workshop.manager.runtime.private-browser": {
+    zh: "私有容器模式：可运行社区模块。仅安装你信任的模块；带后端的模块会在容器中执行。",
+    en: "Private container mode: community modules are available. Install only modules you trust; module backends execute in the container.",
+  },
   "workshop.manager.runtime.browser-restricted": {
     zh: "浏览器限制模式：预装官方模块和签名 Registry 中的官方模块可在受限沙箱运行；社区与未审核模块需要桌面版。",
     en: "Browser restricted mode: bundled official modules and official modules from the signed Registry can run in the restricted sandbox; community and unreviewed modules require the desktop app.",

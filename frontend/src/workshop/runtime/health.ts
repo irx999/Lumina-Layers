@@ -26,6 +26,7 @@ export const WORKSHOP_RUNTIME_CSP = [
 export type WorkshopRuntimeMode =
   | "browser"
   | "browser-unsafe-development"
+  | "private-browser"
   | "desktop-secure";
 
 export type WorkshopInstallSource =
@@ -245,7 +246,7 @@ export function canRunWorkshopInBrowser(
   official: boolean,
   mode: WorkshopRuntimeMode,
 ): boolean {
-  if (mode === "desktop-secure") {
+  if (mode === "desktop-secure" || mode === "private-browser") {
     return true;
   }
   if (source === "fixture") {
