@@ -1,83 +1,50 @@
-# Docker Compose 源码部署 / Deploy from source with Docker Compose
+# Lumina-Layers Docker 部署
 
-[简体中文](#简体中文) · [English](#english)
-
-## 简体中文
-
-### 构建和启动
+这是个人 fork 的部署方式。需要完整源码和 Docker Compose v2，当前镜像目标是 Linux amd64。不要只复制 YAML：构建上下文是仓库根目录。
 
 ```sh
 git clone --branch irx999/fix/docker-workshop --single-branch https://github.com/irx999/Lumina-Layers.git
 cd Lumina-Layers/docker
-docker compose config -q
 docker compose up -d --build
 docker compose ps
 ```
 
-默认访问地址为 [http://127.0.0.1:8000](http://127.0.0.1:8000)。如果宿主机的 8000 端口已被占用，在 `docker/.env` 中设置 `LUMINA_PORT=8001`（或其他空闲端口），再运行上述 Compose 命令。访问地址随宿主端口变化。容器内部端口始终为 8000。
+只有一个配置文件 [`docker-compose.yml`](docker-compose.yml)。打开
+[http://127.0.0.1:8000](http://127.0.0.1:8000)，用户名 `lumina`，用下面的命令在自己的终端查看首次启动生成的密码：
 
-默认绑定宿主机回环地址 `127.0.0.1`。宿主机上的反向代理可以连接该地址。仅在需要从受信任的内网直接访问时，才将 `LUMINA_BIND_IP` 设为宿主机的内网 IP。后端没有面向公网部署的用户认证，请避免直接暴露服务。
+```sh
+docker compose exec -T lumina cat /data/workshop-access/password
+```
 
-通过局域网访问时，在「LUT 管理 → 云端 LUT 库」下载所需的 LUT，再在「图像转换」中选择「经典 LUT」进行预览和下载 3MF。耗材档案选择、本地设置和桌面切片器功能仍受本机访问规则限制。
+密码保存在数据卷里，重启或重新构建不会改变。不要把命令输出贴到公开位置。
 
-### 从旧版 Compose 迁移
+## 环境变量
 
-Compose 默认项目名是 `lumina-layers`。升级已有部署时，先用 `docker compose ls`
-核对之前的项目名，并把原项目的端口等配置带到 `docker/.env`。
-若旧项目名不同，在本目录的 `.env` 写入 `COMPOSE_PROJECT_NAME=旧项目名`，
-再重建。这样继续用同一对数据卷。不要执行 `down -v`。
+在 `docker/.env` 设置，改完运行 `docker compose up -d`：
 
-### 验证部署
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `LUMINA_WORKSHOP_MODE` | `private` | 默认支持社区插件；改为 `restricted` 恢复上游的浏览器工坊限制。两种模式都保留登录。 |
+| `LUMINA_PORT` | `8000` | 宿主机端口，容器内固定为 `8000`。 |
+| `LUMINA_PRIVATE_WORKSHOP_ORIGIN` | 本机回环地址与宿主机端口 | 用内网 HTTPS 反代时，设为浏览器实际访问的地址，如 `https://studio.example.com`，不要带路径或末尾斜杠。 |
 
-1. 等待 `docker compose ps` 显示 `healthy`，再打开 [健康检查](http://127.0.0.1:8000/api/health)，确认返回 HTTP 200。若改过宿主端口，请同步替换链接中的端口。
-2. 在首页打开「图像转换」。如果本地耗材库为空，打开「选择耗材 → 去云端找耗材」，下载所需档案。可用爱丽兹 PLA 的 Basic 白色和 Basic 深咖色复现实测。
-3. 上传 `test_images/simple_shapes.png`，选中已下载的耗材，点击「预览」。
-4. 点击「生成并下载」。用切片软件打开下载的 `.3mf`，确认其中有实际模型网格。
-5. 运行 `docker compose images` 查看最终镜像的 `SIZE`。启动失败时，运行 `docker compose logs --tail=100 lumina` 查看容器日志。
+默认只发布到宿主机回环地址。远程使用时走 SSH 端口转发，或走可信内网 HTTPS 反代，
+保留外部 `Host` 和 `Authorization`；不要直接把容器端口暴露到公网。
+[工坊权限与兼容性](workshop.md)有详细说明。
 
-### 更新和数据
+## 更新和旧项目迁移
 
-前端由 Node 22 和仓库固定版本的 pnpm 构建。FastAPI 在同一端口提供前端和 API。后端基于 Python 3.14，通过 uv 读取 `pyproject.toml` 安装运行依赖。仓库未提交 `uv.lock`，重新解析时未锁定的依赖可能更新。
-
-更新源码后运行 `docker compose up -d --build`。如需同时拉取新的基础镜像，先运行 `docker compose build --pull`。桌面切片器启动和本地设置仍要求相应运行环境；社区工坊请用下方私有模式。
-
-`lumina-data` 保存服务端设置、耗材、自定义 LUT 和缓存，`lumina-output` 保存输出目录。普通 `docker compose down` 会停止服务并保留卷。`docker compose down -v` 会删除数据卷。请及时下载成品，旧下载链接可能在重启后失效。使用 NAS 绑定目录时，确保 UID/GID 10001 可写并备份数据。
+- 更新分支后，在 `docker/` 运行 `docker compose up -d --build`。如果之前启动时用了两份 Compose 文件，更新后不再传 `-f`。
+- 默认 Compose 项目名是 `lumina-layers`。已部署过的话，先用 `docker compose ls` 核对旧项目名；如果不同，在 `docker/.env` 保留旧的 `COMPOSE_PROJECT_NAME`。带上原端口等配置，再重建同一项目，继续使用原来的 `lumina-data` 和 `lumina-output` 卷。
+- 从旧的两文件部署切过来，会首次生成新密码，工坊模块和项目数据不随密码变化。不要执行 `docker compose down -v`。
+- 群晖同样需要完整仓库目录。两卷若改成 NAS 绑定目录，确保容器 UID/GID 10001 可写。
+- 启动问题看 `docker compose logs --tail=100 lumina`；镜像大小看 `docker compose images`。
+  后端使用 Python 3.14 + uv，前端使用 Node 22 + pnpm，未提交 `uv.lock`。
 
 ## English
 
-### Build and start
-
-```sh
-git clone --branch irx999/fix/docker-workshop --single-branch https://github.com/irx999/Lumina-Layers.git
-cd Lumina-Layers/docker
-docker compose config -q
-docker compose up -d --build
-docker compose ps
-```
-
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) on the host. If port 8000 is in use, set `LUMINA_PORT=8001` (or another free port) in `docker/.env` and run the Compose commands again. Use that host port in the browser. The container always listens on port 8000.
-
-The service binds to the host loopback address `127.0.0.1` by default. A reverse proxy on the host can connect to it. Set `LUMINA_BIND_IP` to the host's private IP only when it needs to accept direct connections from a trusted LAN. The backend has no user authentication for public deployments. Keep it off the public internet.
-
-When connecting from the LAN, download a LUT from the cloud LUT library, then select **Classic LUT** in the image converter to preview and download a 3MF. Material profile selection, local settings, and desktop slicer features remain subject to local-access rules.
-
-### Verify the deployment
-
-1. Wait for `docker compose ps` to show `healthy`. Open the [health endpoint](http://127.0.0.1:8000/api/health) and confirm HTTP 200. Use your configured host port if you changed it.
-2. Open the image converter. If the local material library is empty, open the material picker and use the cloud library to download profiles. To reproduce the tested setup, use the white and dark brown Basic PLA profiles from 爱丽兹.
-3. Upload `test_images/simple_shapes.png`, select the installed profiles, and click **Preview**.
-4. Generate and download the `.3mf` file. Open it in a slicer and confirm it contains a model mesh.
-5. Run `docker compose images` to read the final image's `SIZE`. If the container fails to start, check `docker compose logs --tail=100 lumina`.
-
-### Updates and data
-
-Node 22 and the repository-pinned pnpm version build the frontend. FastAPI serves the frontend and API on the same port. The backend runs on Python 3.14. uv installs runtime dependencies from `pyproject.toml`. The repository does not track `uv.lock`, so unlocked dependencies can change when resolved again.
-
-After updating the source, run `docker compose up -d --build`. To refresh the base images as well, run `docker compose build --pull` first. Desktop slicer launch and local settings still depend on the relevant runtime. Use the private mode below for community Workshop modules.
-
-`lumina-data` stores server settings, materials, custom LUTs, and caches. `lumina-output` stores the output directory. `docker compose down` stops the service and preserves both volumes. `docker compose down -v` deletes the volumes. Download finished files while their links are active, since links can expire after a restart. If you use NAS bind mounts, give UID/GID 10001 write access and back up the data.
-
-### 私有创意工坊 / Private Workshop
-
-社区模块的 Docker 运行方式与限制见 [私有创意工坊](workshop.md)。
-See the [private Workshop guide](workshop.md) for opt-in browser support.
+Clone the complete fork and run `docker compose up -d --build` from `docker/`.
+Use the generated password and username `lumina`. The default `private` mode supports community Workshop modules;
+set `LUMINA_WORKSHOP_MODE=restricted` to restore upstream Workshop restrictions.
+Both modes require authentication. The service binds to loopback by default.
+Keep your existing Compose project name and volumes when upgrading.

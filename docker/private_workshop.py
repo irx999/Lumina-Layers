@@ -6,6 +6,8 @@ import base64
 import hashlib
 import hmac
 import os
+import secrets
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,10 +17,27 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-def configure_private_workshop(app: Starlette) -> None:
+def configure_container_workshop(app: Starlette, *, data_dir: Path = Path("/data")) -> None:
+    """Apply the one-file Compose profile and keep its login in the data volume."""
+    mode = os.environ.get("LUMINA_WORKSHOP_MODE", "private").strip()
+    if mode not in {"private", "restricted"}:
+        raise ValueError("LUMINA_WORKSHOP_MODE must be private or restricted.")
+    explicit_file = os.environ.get("LUMINA_PRIVATE_WORKSHOP_PASSWORD_FILE", "").strip()
+    password_file = Path(explicit_file) if explicit_file else data_dir / "workshop-access" / "password"
+    if not explicit_file:
+        ensure_operator_password(password_file)
+    configure_private_workshop(app, password_file=password_file, enable_community=mode == "private")
+
+
+def configure_private_workshop(
+    app: Starlette,
+    *,
+    password_file: Path | None = None,
+    enable_community: bool = True,
+) -> None:
     """Install the gate only when a canonical origin and credential file are set."""
     origin = os.environ.get("LUMINA_PRIVATE_WORKSHOP_ORIGIN", "").strip()
-    secret = os.environ.get("LUMINA_PRIVATE_WORKSHOP_PASSWORD_FILE", "").strip()
+    secret = password_file or os.environ.get("LUMINA_PRIVATE_WORKSHOP_PASSWORD_FILE", "").strip()
     if not origin and not secret:
         return
     if not origin or not secret:
@@ -44,17 +63,40 @@ def configure_private_workshop(app: Starlette) -> None:
         origin=origin,
         authority=authority,
         credential_hash=hashlib.sha256(b"lumina:" + password).digest(),
+        enable_community=enable_community,
     )
+
+
+def ensure_operator_password(path: Path) -> None:
+    """Create a stable random password without printing or replacing it."""
+    if path.exists():
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".password-", delete=False) as temporary:
+        temp_path = Path(temporary.name)
+        try:
+            temporary.write((secrets.token_hex(24) + "\n").encode("ascii"))
+            temporary.flush()
+            os.link(temp_path, path)
+        except FileExistsError:
+            # Another startup already created the password.
+            pass
+        finally:
+            temp_path.unlink(missing_ok=True)
 
 
 class PrivateWorkshopMiddleware:
     """Require an operator login before accessing the UI, APIs, or downloads."""
 
-    def __init__(self, app: ASGIApp, *, origin: str, authority: str, credential_hash: bytes):
+    def __init__(
+        self, app: ASGIApp, *, origin: str, authority: str,
+        credential_hash: bytes, enable_community: bool,
+    ):
         self.app = app
         self.origin = origin
         self.authority = authority
         self.credential_hash = credential_hash
+        self.enable_community = enable_community
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "websocket":
@@ -100,7 +142,8 @@ class PrivateWorkshopMiddleware:
             )(scope, receive, send)
             return
 
-        scope.setdefault("state", {})["private_workshop_authenticated"] = True
+        if self.enable_community:
+            scope.setdefault("state", {})["private_workshop_authenticated"] = True
 
         async def private_send(message: Message) -> None:
             if message["type"] == "http.response.start":
