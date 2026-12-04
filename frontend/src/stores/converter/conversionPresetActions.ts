@@ -1,4 +1,5 @@
 import type { StoreApi } from "zustand";
+import { createRandomId } from "../../utils/randomId";
 import { useSettingsStore } from "../settingsStore";
 import { applyConversionParameters, captureConversionParameters, validatePresetName, selectPresetParameters, getPresetOptions, DEFAULT_PRESET_OPTIONS,
   type ConversionParameters, type ConversionPreferences } from "../conversionPreferences";
@@ -45,7 +46,7 @@ export function createConversionPresetActions(set: StoreApi<Store>["setState"], 
       const saved = preferences();
       const error = validatePresetName(name, saved.presets);
       if (error) return { error };
-      const preset = { id: crypto.randomUUID(), name: name.trim(), parameters: selectPresetParameters(captureConversionParameters(get()), options) };
+      const preset = { id: createRandomId(), name: name.trim(), parameters: selectPresetParameters(captureConversionParameters(get()), options) };
       save({ ...saved, last: captureConversionParameters(get()), selectedPresetId: preset.id, presets: [...saved.presets, preset] });
       set({ conversionParameterContext: "defaults" });
       return { id: preset.id };

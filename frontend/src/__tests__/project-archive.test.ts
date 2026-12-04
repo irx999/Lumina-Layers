@@ -1,5 +1,5 @@
 import { unzipSync, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createProjectSnapshot,
   createProjectAsset,
@@ -10,6 +10,7 @@ import {
   PROJECT_ARCHIVE_LIMITS,
   serializeProject,
 } from "../project/archive";
+import { sha256Hex } from "../project/hash";
 import type { WorkflowDocument } from "../project/types";
 import conformance from "../../../tests/fixtures/project_payload_conformance.json";
 
@@ -83,6 +84,29 @@ describe("lumina-project archive", () => {
       "source",
       "source-copy",
     ]);
+  });
+
+  it("uses the same asset hashes and reopens archives without Web Crypto digest", async () => {
+    const data = new TextEncoder().encode("abc");
+    const expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    expect(await sha256Hex(data.buffer)).toBe(expected);
+
+    const source = await createProjectAsset("source", data, "application/octet-stream", "source.bin");
+    const snapshot = createProjectSnapshot({
+      name: "LAN draft",
+      workflowKinds: ["converter"],
+      documents: [{ ...converterDocument, resourceRefs: ["source"] }],
+      assets: [source],
+    });
+
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      expect(await sha256Hex(data.buffer)).toBe(expected);
+      const restored = await parseProject(await serializeProject(snapshot));
+      expect(Array.from(restored.assets.source.data)).toEqual(Array.from(data));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("creates a new project identity on Save As while retaining source revision", () => {

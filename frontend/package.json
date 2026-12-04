@@ -21,6 +21,7 @@
     "@floating-ui/react": "^0.27.19",
     "@heroicons/react": "^2.2.0",
     "@lumina/workshop-sdk": "https://github.com/lumina-layer-studio/Lumina-Workshop-SDK/releases/download/v1.0.1/lumina-workshop-sdk-1.0.1.tgz",
+    "@noble/hashes": "2.4.0",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.5.0",
     "axios": "^1.20.0",
