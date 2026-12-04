@@ -32,5 +32,4 @@ tests/fixtures/*
 !tests/fixtures/project_payload_conformance.json
 test_images
 
-docker/.compose-secrets/
 .scratch/

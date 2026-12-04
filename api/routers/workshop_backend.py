@@ -1,7 +1,9 @@
-"""Workshop backend routes for the local app or an authenticated private host.
+"""Creative Workshop module backend routes (local app only).
+创意工坊模块后端接口（仅限本机应用）。
 
-Module enablement, consent, and Registry revocation are enforced by the
-runtime before any plug-in process can run.
+Backends run as local processes with the user's permissions, so every route
+requires a loopback client and local origin. Module enablement, consent,
+and Registry revocation are checked by the runtime before any process runs.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from fastapi.responses import FileResponse
 
 from api.errors import to_http_exception
 from api.file_bridge import UploadTooLargeError, upload_to_tempfile
-from api.local_origin_guard import require_workshop_backend_access
+from api.local_origin_guard import require_local_app_origin
 from api.schemas.workshop_backend import (
     BackendAccelerationRequest,
     BackendAuthorizeRequest,
@@ -36,7 +38,7 @@ from core.workshop.errors import WorkshopBackendError
 router = APIRouter(
     prefix="/api/workshop/v1",
     tags=["Creative Workshop backends"],
-    dependencies=[Depends(require_workshop_backend_access)],
+    dependencies=[Depends(require_local_app_origin)],
 )
 log = get_logger(__name__)
 

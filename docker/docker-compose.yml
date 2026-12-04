@@ -8,9 +8,6 @@ services:
     platform: linux/amd64
     init: true
     restart: unless-stopped
-    environment:
-      LUMINA_WORKSHOP_MODE: "${LUMINA_WORKSHOP_MODE:-private}"
-      LUMINA_PRIVATE_WORKSHOP_ORIGIN: "${LUMINA_PRIVATE_WORKSHOP_ORIGIN:-http://127.0.0.1:${LUMINA_PORT:-8000}}"
     security_opt:
       - no-new-privileges:true
     ports:

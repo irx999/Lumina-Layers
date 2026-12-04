@@ -46,4 +46,4 @@ COPY --from=web /build/frontend/dist/ ./frontend/dist/
 ENV PYTHONPATH=/app
 USER lumina
 EXPOSE 8000
-CMD ["/app/.venv/bin/python", "docker/run.py"]
+CMD ["/app/.venv/bin/python", "api_server.py"]

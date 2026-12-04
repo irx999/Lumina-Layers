@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -21,7 +20,6 @@ from api.app import _run_cleanup_pass, create_app
 from api.routers import workshop as workshop_router
 from core.workshop.backend.tooling import locate_uv_executable
 from core.workshop.models import RegistryIndex, RegistryRefreshResult
-from docker.private_workshop import configure_private_workshop
 from workshop_backend_fixture import (
     backend_manifest,
     build_fixture_wheelhouse,
@@ -55,14 +53,10 @@ class NoReviews:
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest):  # noqa: ANN201
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     wheels = build_fixture_wheelhouse(tmp_path / "wheelhouse")
     monkeypatch.setenv("LUMINA_WORKSHOP_DATA_DIR", str(tmp_path / "workshop"))
-    # The offline test module targets 3.12 even when Studio runs on 3.14.
-    plugin_python = sys._base_executable if sys.version_info[:2] == (3, 12) else shutil.which("python3.12")
-    if plugin_python is None:
-        pytest.skip("offline Workshop fixture needs Python 3.12")
-    monkeypatch.setenv("LUMINA_WORKSHOP_PYTHON", plugin_python)
+    monkeypatch.setenv("LUMINA_WORKSHOP_PYTHON", sys._base_executable)
     monkeypatch.setenv("LUMINA_WORKSHOP_WHEELHOUSE", str(tmp_path / "wheelhouse"))
     monkeypatch.setenv("LUMINA_WORKSHOP_OFFLINE", "1")
     monkeypatch.setattr(workshop_router, "get_workshop_registry_client", lambda: EmptyRegistry())
@@ -81,35 +75,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixt
         lock=lock_text([wheels["shared"]]),
         manifest=manifest,
     )
-    if getattr(request, "param", False):
-        password = "fixture-only-not-a-real-password"
-        password_file = tmp_path / "password"
-        password_file.write_text(password, encoding="ascii")
-        origin = "https://studio.test"
-        monkeypatch.setenv("LUMINA_PRIVATE_WORKSHOP_ORIGIN", origin)
-        monkeypatch.setenv("LUMINA_PRIVATE_WORKSHOP_PASSWORD_FILE", str(password_file))
-        app = create_app()
-        configure_private_workshop(app)
-        http = TestClient(
-            app, base_url=origin, headers={"Sec-Fetch-Site": "same-origin"},
-            client=("192.0.2.31", 50000),
-        )
-        assert http.get("/").status_code == 401
-        assert http.get("/api/workshop/v1/runtime-policy").status_code == 401
-        assert http.get("/api/workshop/v1/backend/storage", auth=("lumina", "wrong")).status_code == 401
-        http.auth = ("lumina", password)
-        assert http.get("/api/workshop/v1/runtime-policy").json() == {"private_browser": True}
-        assert http.get("/api/workshop/v1/backend/storage").status_code == 200
-        assert http.get("/api/workshop/v1/backend/storage", headers={"Host": "wrong.test"}).status_code == 403
-        for headers in [
-            {"Origin": "null"}, {"Origin": "https://other.test"},
-            {"Sec-Fetch-Site": "same-site"}, {"Sec-Fetch-Site": "cross-site"},
-            {"Sec-Fetch-Dest": "iframe"},
-        ]:
-            assert http.post("/api/workshop/v1/install/local", headers=headers).status_code == 403
-    else:
-        http = TestClient(create_app())
-    yield http, package
+    yield TestClient(create_app()), package
     runtime_service.shutdown_backend_runtimes()
 
 
@@ -188,18 +154,9 @@ def submit(client: TestClient, operation: str, *, params: dict | None = None,
     return response.json()
 
 
-@pytest.mark.parametrize("client", [False, True], indirect=True, ids=["local", "private-browser"])
 def test_backend_flow_from_install_to_output_after_stop(client) -> None:  # noqa: ANN001
     http, package = client
     install_and_prepare(http, package)
-    runtime = http.get(f"/api/workshop/v1/modules/{MODULE}/1.0.0/runtime")
-    if http.base_url.host == "studio.test":
-        assert runtime.status_code == 200, runtime.text
-        assert "sandbox allow-scripts" in runtime.headers["content-security-policy"]
-        assert "connect-src 'none'" in runtime.headers["content-security-policy"]
-        assert runtime.headers["x-frame-options"] == "DENY"
-    else:
-        assert runtime.status_code in {403, 503}
     width, height = 9, 4
     pixels = bytes(value for index in range(width * height) for value in (200, index % 256, 30, (index * 29) % 256))
     task = submit(http, "alpha-invert", files=[("image", encode_png_rgba(width, height, pixels), "source.png", "image/png")])

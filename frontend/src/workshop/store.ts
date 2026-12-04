@@ -20,7 +20,6 @@ export type WorkshopCatalogStatus =
 
 export type WorkshopManagerRuntimeMode =
   | "desktop-secure"
-  | "private-browser"
   | "browser-restricted"
   | "unsafe-development";
 
